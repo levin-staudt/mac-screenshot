@@ -4,46 +4,17 @@ import ServiceManagement
 
 @MainActor @Observable
 final class AppServices: NSObject {
-    let name: String
-    let repository: String
-    let updates: UpdateChecks
+    let name = "Mac Screenshot"
+    let updater = UpdateStore()
     private(set) var login = SMAppService.mainApp.status
     private(set) var loginError: String?
-
-    init(name: String, repository: String) {
-        self.name = name
-        self.repository = repository
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0"
-        updates = UpdateChecks(current: version) { installed in
-            try await UpdateRelease.check(repository: repository, installed: installed)
-        }
-    }
-
-    private(set) var checking = false
-    private(set) var updateMessage: String?
-
-    func checkForUpdates() {
-        guard !checking else { return }
-        checking = true
-        updateMessage = nil
-        Task {
-            defer { checking = false }
-            do {
-                if try await updates.request().value == nil {
-                    updateMessage = "\(name) ist auf dem neuesten Stand."
-                }
-            } catch {
-                updateMessage = "GitHub konnte nicht geprüft werden. Versuche es später erneut."
-            }
-        }
-    }
 
     func start() {
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(reschedule),
                                                           name: NSWorkspace.didWakeNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(reschedule),
                                                name: .NSSystemClockDidChange, object: nil)
-        updates.schedule()
+        updater.checks.schedule()
         guard Self.requestLoginItem(status: login, ask: confirmLoginItem) else { return }
         setLogin(true)
         if login == .requiresApproval {
@@ -57,7 +28,7 @@ final class AppServices: NSObject {
     }
 
     @objc private func reschedule(_ notification: Notification) {
-        updates.schedule()
+        updater.checks.schedule()
     }
 
     static func requestLoginItem(defaults: UserDefaults = .standard, status: SMAppService.Status,

@@ -66,7 +66,7 @@ struct MenuContent: View {
         HStack(spacing: 8) {
             Text(services.name).font(.title3.weight(.semibold))
             Spacer()
-            if let release = services.updates.available {
+            if let release = services.updater.checks.available {
                 Button(action: settings) {
                     Label("Update \(release.version)", systemImage: "arrow.down.circle.fill")
                         .lineLimit(1)
@@ -79,10 +79,10 @@ struct MenuContent: View {
                 Button("Einstellungen …", systemImage: "gearshape", action: settings)
                     .keyboardShortcut(",")
                 Button("Nach Updates suchen …", systemImage: "arrow.triangle.2.circlepath") {
-                    services.checkForUpdates()
+                    services.updater.check()
                     settings()
                 }
-                .disabled(services.checking)
+                .disabled(services.updater.busy)
                 Divider()
                 Button("Mac Screenshot beenden") { NSApp.terminate(nil) }
                     .keyboardShortcut("q")

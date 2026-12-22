@@ -32,7 +32,7 @@ extension NSScreen {
 final class Capture {
     var complete: ((Document?, NSScreen) -> Void)?
     private var panels = [NSPanel]()
-    private var running = false
+    private(set) var running = false
     private var filters: [CGDirectDisplayID: SCContentFilter] = [:]
 
     init() {

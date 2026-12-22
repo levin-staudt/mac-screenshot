@@ -41,7 +41,15 @@ Klicke im Menü auf **… → Einstellungen** oder drücke **⌘,** bei aktiver 
 
 - **Tastenkürzel** lassen sich für Bereich, Fenster und Bildschirm einzeln ändern. Klicke auf ein Kürzel und drücke die gewünschte Kombination mit ⌃, ⌥ oder ⌘. F-Tasten funktionieren auch allein. Esc bricht die Eingabe ab, ⌫ deaktiviert das Kürzel und der Pfeil daneben stellt den Standard wieder her.
 - **Nach der Aufnahme** bleibt die Vorschau standardmäßig acht Sekunden sichtbar. Solange der Zeiger darüber liegt, bleibt sie offen. Du kannst die Dauer ändern oder Aufnahmen direkt im Editor öffnen. Das automatische Kopieren des unbearbeiteten Originals ist anfangs ausgeschaltet.
-- Unter **Updates** ist die automatische Suche voreingestellt. Mac Screenshot prüft alle 24 Stunden, ob auf GitHub eine neue stabile Version verfügbar ist. Du kannst die tägliche Suche ausschalten oder **Nach Updates suchen …** wählen. Über einen Link gelangst du zur neuen Version. Den Download und die Installation startest du selbst.
+- Unter **Updates** ist die automatische Suche voreingestellt. Mac Screenshot prüft alle 24 Stunden, ob auf GitHub eine neue stabile Version verfügbar ist. Du kannst die tägliche Suche ausschalten oder **Nach Updates suchen …** wählen. Die Installation beginnt erst auf deinen Wunsch.
+
+## Updates installieren
+
+Ab Version **1.3.0** kannst du neue Versionen unter **Einstellungen → Updates → Installieren und neu starten** direkt übernehmen. Die App lädt das ZIP und die zugehörige Signatur von GitHub, prüft sie vor dem Entpacken und ersetzt die bisherige App. Falls die neue Version nicht startet, versucht der Updater, die vorherige Version wiederherzustellen. Die Einstellungen bleiben erhalten.
+
+Die Installation benötigt Schreibzugriff auf den Ordner der App. Wenn du noch eine ältere Version verwendest, beende sie und ersetze sie einmalig durch den aktuellen Download in „Programme“. Eine Deinstallation ist nicht nötig. macOS kann erneut nach Berechtigungen fragen.
+
+Speichere deine Änderungen und schließe die Editorfenster vor dem Update. Ist noch eine Aufnahme im Arbeitsspeicher, fragt Mac Screenshot vor dem Neustart nach. Über **Aufnahme öffnen** kannst du sie sichern.
 
 ## Kürzel in der Vorschau
 
@@ -78,3 +86,14 @@ swift test
 ```
 
 Der zweite Befehl baut, signiert und startet `dist/Mac Screenshot.app`. Bei einem geänderten Build kann macOS erneut nach der Bildschirmfreigabe fragen. Mit `./script/package.sh` erstellst du ein universelles ZIP für Apple Silicon und Intel.
+
+<details>
+<summary><strong>Signierte Updates veröffentlichen</strong></summary>
+
+1. Erhöhe die Versions- und Buildnummer in <code>Resources/Info.plist</code>. Führe <code>swift test</code> aus.
+2. Erzeuge auf dem Signier-Mac mit <code>./script/package.sh --signed</code> das ZIP, die Ed25519-Signatur und die Prüfsumme.
+3. Veröffentliche <code>Mac-Screenshot.zip</code>, <code>Mac-Screenshot.zip.sig</code> und <code>Mac-Screenshot.zip.sha256</code> unverändert im selben stabilen GitHub-Release. Der Tag entspricht der Version mit vorangestelltem <code>v</code>.
+
+Der private Schlüssel bleibt im Schlüsselbund. Für einen eigenen Fork die Repository-Adressen in <code>UpdateRelease.swift</code> sowie den Schlüsselbund-Dienst in <code>script/sign-update.swift</code> ändern. Vor dem ersten Build mit <code>swift script/sign-update.swift --setup</code> einen Schlüssel erzeugen und die öffentliche Ausgabe in <code>Resources/UpdatePublicKey.txt</code> übernehmen. Bereits installierte Apps akzeptieren nur ihren bisherigen Prüfschlüssel. Die Update-Signatur ersetzt keine Apple-Notarisierung.
+
+</details>

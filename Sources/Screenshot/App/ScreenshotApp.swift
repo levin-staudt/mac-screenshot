@@ -17,7 +17,7 @@ struct ScreenshotApp {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPopoverDelegate {
     private let logger = Logger(subsystem: "dev.levin.screenshot", category: "app")
-    private let services = AppServices(name: "Mac Screenshot", repository: "mac-screenshot")
+    private let services = AppServices()
     private var settingsWindow: NSWindow?
     private let capture = Capture()
     private let popover = NSPopover()
@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
     private var queuedAction: PreviewAction?
     private var exportingPreview = false
     private var editors = [EditorPanel]()
+    private var importsInProgress = 0
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         UserDefaults.standard.register(defaults: ["duration": 8])
@@ -48,7 +49,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
             guard let self, let document else { return }
             receive(document, on: screen)
         }
-        hotKeys = HotKeys { [weak self] mode in self?.start(mode) }
+        installHotKeys()
+        services.updater.prepareForRestart = { [weak self] in
+            guard let self else { throw CocoaError(.userCancelled) }
+            try prepareForUpdate()
+        }
+        services.updater.resumeAfterFailure = { [weak self] in self?.installHotKeys() }
         let count = hotKeys.registered.count
         logger.notice("Registered global shortcuts: \(count)/3")
         Task { @MainActor in
@@ -58,6 +64,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
                 if !popover.isShown { toggleMenu() }
             }
         }
+    }
+
+    private func installHotKeys() {
+        hotKeys = HotKeys { [weak self] mode in self?.start(mode) }
+        if settingsWindow != nil {
+            settingsWindow?.contentViewController = NSHostingController(
+                rootView: SettingsView(keys: hotKeys, services: services))
+        }
+    }
+
+    private func prepareForUpdate() throws {
+        guard editors.isEmpty, !capture.running, importsInProgress == 0,
+              latest?.busy != true, NSApp.modalWindow == nil else { throw UpdateError.inUse }
+        if latest != nil {
+            let alert = NSAlert()
+            alert.messageText = "Letzte Aufnahme vor dem Neustart sichern?"
+            alert.informativeText = "Beim Neustart geht die letzte Aufnahme im Arbeitsspeicher verloren. Öffne sie zum Speichern oder bestätige, dass du sie nicht mehr brauchst."
+            alert.addButton(withTitle: "Aufnahme öffnen")
+            alert.addButton(withTitle: "Verwerfen und neu starten")
+            alert.addButton(withTitle: "Abbrechen").keyEquivalent = "\u{1b}"
+            let result = alert.runModal()
+            if result == .alertFirstButtonReturn, let latest { edit(latest, on: .current) }
+            guard result == .alertSecondButtonReturn else { throw CocoaError(.userCancelled) }
+        }
+        popover.close()
+        dismissPreview()
+        hotKeys.stop()
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        services.updater.restarting ? .terminateCancel : .terminateNow
     }
 
     func applicationWillTerminate(_ notification: Notification) { hotKeys.stop() }
@@ -121,6 +158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
     }
 
     @objc private func toggleMenu() {
+        guard !services.updater.restarting else { return }
         if popover.isShown { popover.close(); return }
         guard let button = status.button else { return }
         let view = MenuContent(hotKeys: hotKeys, latest: latest, services: services,
@@ -144,7 +182,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
     }
 
     private func start(_ mode: Mode) {
-        guard NSApp.modalWindow == nil else { return }
+        guard !services.updater.restarting, NSApp.modalWindow == nil else { return }
         popover.close()
         dismissPreview()
         capture.start(mode)
@@ -164,7 +202,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
     }
 
     private func loadImage(_ url: URL) {
+        guard !services.updater.restarting else { return }
+        importsInProgress += 1
         Task {
+            defer { importsInProgress -= 1 }
             let image = await Task.detached(priority: .userInitiated) { () -> CGImage? in
                 guard let source = CGImageSourceCreateWithURL(url as CFURL,nil) else { return nil }
                 let options: [CFString:Any] = [
@@ -220,6 +261,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
     func windowWillClose(_ notification: Notification) {
         if notification.object as? NSWindow === settingsWindow {
             hotKeys.cancel()
+            services.updater.close()
             settingsWindow = nil
             return
         }
