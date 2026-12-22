@@ -1,0 +1,276 @@
+import SwiftUI
+import OSLog
+import UniformTypeIdentifiers
+
+@main
+@MainActor
+struct ScreenshotApp {
+    static func main() {
+        let app = NSApplication.shared
+        let delegate = AppDelegate()
+        app.setActivationPolicy(.accessory)
+        app.delegate = delegate
+        withExtendedLifetime(delegate) { app.run() }
+    }
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPopoverDelegate {
+    private let logger = Logger(subsystem: "dev.levin.screenshot", category: "app")
+    private let services = AppServices(name: "Mac Screenshot", repository: "mac-screenshot")
+    private var settingsWindow: NSWindow?
+    private let capture = Capture()
+    private let popover = NSPopover()
+    private var status: NSStatusItem!
+    private var hotKeys: HotKeys!
+    private var latest: Document?
+    private var preview: NSPanel?
+    private var timer: Task<Void,Never>?
+    private var hovering = false
+    private var editors = [EditorPanel]()
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        UserDefaults.standard.register(defaults: ["duration": 8])
+        installMenus()
+        status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        if let button = status.button {
+            button.image = NSImage(systemSymbolName: "viewfinder.circle", accessibilityDescription: "Mac Screenshot")
+            button.toolTip = "Mac Screenshot"
+            button.target = self
+            button.action = #selector(toggleMenu)
+        }
+        popover.delegate = self
+        popover.behavior = .transient
+        popover.animates = false
+        capture.complete = { [weak self] document, screen in
+            guard let self, let document else { return }
+            receive(document, on: screen)
+        }
+        hotKeys = HotKeys { [weak self] mode in self?.start(mode) }
+        let count = hotKeys.registered.count
+        logger.notice("Registered global shortcuts: \(count)/3")
+        Task { @MainActor in
+            services.start()
+            if !UserDefaults.standard.bool(forKey: "introduced") {
+                UserDefaults.standard.set(true, forKey: "introduced")
+                if !popover.isShown { toggleMenu() }
+            }
+        }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) { hotKeys.stop() }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !popover.isShown { toggleMenu() }
+        return true
+    }
+
+    private func installMenus() {
+        let menu = NSMenu()
+        let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "Einstellungen …", action: #selector(settings), keyEquivalent: ",").target = self
+        appMenu.addItem(withTitle: "Mac Screenshot beenden", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: "Mac Screenshot", action: nil, keyEquivalent: "").submenu = appMenu
+        let file = NSMenu()
+        file.addItem(withTitle: "Schließen", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        menu.addItem(withTitle: "Ablage", action: nil, keyEquivalent: "").submenu = file
+        let item = menu.addItem(withTitle: "Bearbeiten", action: nil, keyEquivalent: "")
+        let edit = NSMenu(title: "Bearbeiten")
+        for (name, action, key) in [
+            ("Ausschneiden", #selector(NSText.cut(_:)), "x"),
+            ("Kopieren", #selector(NSText.copy(_:)), "c"),
+            ("Einsetzen", #selector(NSText.paste(_:)), "v"),
+            ("Alles auswählen", #selector(NSText.selectAll(_:)), "a")
+        ] { edit.addItem(withTitle: name, action: action, keyEquivalent: key) }
+        item.submenu = edit
+        NSApp.mainMenu = menu
+    }
+
+    @objc private func settings() {
+        popover.close()
+        if settingsWindow == nil {
+            let view = SettingsView(keys: hotKeys, services: services)
+            let controller = NSHostingController(rootView: view)
+            controller.sizingOptions = [.preferredContentSize]
+            let window = NSWindow(contentViewController: controller)
+            window.delegate = self
+            window.styleMask = [.titled, .closable]
+            window.title = "Mac Screenshot – Einstellungen"
+            window.isReleasedWhenClosed = false
+            window.center()
+            settingsWindow = window
+        }
+        NSApp.activate()
+        // Open above any floating editor, then return to normal when focus changes.
+        settingsWindow?.level = editors.isEmpty ? .normal : .floating
+        settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        if notification.object as? NSWindow === settingsWindow {
+            hotKeys.cancel()
+            settingsWindow?.level = .normal
+        }
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        popover.contentViewController = nil
+    }
+
+    @objc private func toggleMenu() {
+        if popover.isShown { popover.close(); return }
+        guard let button = status.button else { return }
+        let view = MenuContent(hotKeys: hotKeys, latest: latest, services: services,
+            settings: { [weak self] in self?.settings() },
+            capture: { [weak self] in self?.start($0) },
+            edit: { [weak self] in
+                guard let self, let latest else { return }
+                edit(latest, on: .current)
+            },
+            open: { [weak self] in self?.openImage() },
+            clear: { [weak self] in
+                guard let self else { return }
+                dismissPreview()
+                editors.first { $0.document === latest }?.close()
+                latest = nil
+                popover.close()
+            })
+        popover.contentViewController = NSHostingController(rootView: view)
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        if !popover.isShown { logger.error("Could not present status menu") }
+    }
+
+    private func start(_ mode: Mode) {
+        guard NSApp.modalWindow == nil else { return }
+        popover.close()
+        dismissPreview()
+        capture.start(mode)
+    }
+
+    private func openImage() {
+        popover.close()
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        NSApp.activate()
+        if panel.runModal() == .OK, let url = panel.url { loadImage(url) }
+    }
+
+    func application(_ sender: NSApplication, open urls: [URL]) {
+        if let url = urls.first { loadImage(url) }
+    }
+
+    private func loadImage(_ url: URL) {
+        Task {
+            let image = await Task.detached(priority: .userInitiated) { () -> CGImage? in
+                guard let source = CGImageSourceCreateWithURL(url as CFURL,nil) else { return nil }
+                let options: [CFString:Any] = [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceCreateThumbnailWithTransform: true,
+                    kCGImageSourceShouldCacheImmediately: true
+                ]
+                return CGImageSourceCreateThumbnailAtIndex(source,0,options as CFDictionary)
+            }.value
+            guard let image else { showError(RenderError.failed); return }
+            let doc = Document(image: image, scale: NSScreen.current.backingScaleFactor)
+            latest = doc
+            edit(doc, on: .current)
+        }
+    }
+
+    private func receive(_ document: Document, on screen: NSScreen) {
+        latest = document
+        if UserDefaults.standard.bool(forKey: "directEdit") {
+            edit(document, on: screen)
+        } else {
+            preview(document, on: screen)
+        }
+        if UserDefaults.standard.bool(forKey: "autoCopy") {
+            Export.run(document, save: false) { _ in }
+        }
+    }
+
+    private func edit(_ document: Document, on screen: NSScreen) {
+        popover.close()
+        dismissPreview()
+        let panel: EditorPanel
+        if let existing = editors.first(where: { $0.document === document }) {
+            panel = existing
+        } else {
+            panel = EditorPanel(document, screen: screen)
+            panel.delegate = self
+            editors.append(panel)
+        }
+        NSApp.activate()
+        panel.makeKeyAndOrderFront(nil)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        if notification.object as? NSWindow === settingsWindow {
+            hotKeys.cancel()
+            settingsWindow = nil
+            return
+        }
+        guard let panel = notification.object as? EditorPanel else { return }
+        editors.removeAll { $0 === panel }
+    }
+
+    private func preview(_ document: Document, on screen: NSScreen) {
+        dismissPreview()
+        let view = PreviewView(document: document,
+            edit: { [weak self] in self?.edit(document, on: screen) },
+            save: { [weak self] in self?.exportPreview(document, save: true) },
+            copy: { [weak self] in self?.exportPreview(document, save: false) },
+            close: { [weak self] in self?.dismissPreview() },
+            hover: { [weak self] value in
+                self?.hovering = value
+                self?.scheduleDismissal()
+            })
+        let host = NSHostingView(rootView: view)
+        let size = host.fittingSize
+        let area = screen.visibleFrame
+        let frame = CGRect(x: area.maxX-size.width-20, y: area.minY+20, width: size.width, height: size.height)
+        let panel = NSPanel(contentRect: frame, styleMask: [.borderless,.nonactivatingPanel], backing: .buffered, defer: false)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.level = .popUpMenu
+        panel.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary]
+        panel.contentView = host
+        preview = panel
+        panel.orderFrontRegardless()
+        scheduleDismissal()
+    }
+
+    private func exportPreview(_ document: Document, save: Bool) {
+        timer?.cancel()
+        let panel = preview
+        if save { panel?.orderOut(nil) }
+        Export.run(document, save: save) { [weak self] success in
+            guard let self, panel === preview else { return }
+            if success { dismissPreview() }
+            else {
+                panel?.orderFrontRegardless()
+                scheduleDismissal()
+            }
+        }
+    }
+
+    private func scheduleDismissal() {
+        timer?.cancel()
+        let duration = UserDefaults.standard.integer(forKey: "duration")
+        guard !hovering, duration > 0 else { return }
+        timer = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(duration))
+            if !Task.isCancelled { self?.dismissPreview() }
+        }
+    }
+
+    private func dismissPreview() {
+        timer?.cancel()
+        preview?.orderOut(nil)
+        preview = nil
+        hovering = false
+    }
+}
