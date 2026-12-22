@@ -25,36 +25,12 @@ struct IconButton: View {
     }
 }
 
-struct ActionButton: View {
-    let title: String
-    let symbol: String
-    var primary = false
-    var action: () -> Void
-    @State private var hovered = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: symbol).font(.system(size: 13, weight: .medium))
-                Text(title).font(.system(size: 13, weight: .semibold))
-            }
-            .padding(.horizontal, 12).frame(height: 32)
-            .foregroundStyle(primary ? Color.white : .primary)
-            .background(primary ? Color.accentColor : Color.primary.opacity(0.075), in: .rect(cornerRadius: 9))
-            .brightness(hovered ? 0.06 : 0)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .onHover { hovered = $0 }
-    }
-}
-
 struct Surface<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         content
             .background(.regularMaterial)
-            .clipShape(.rect(cornerRadius: 19))
-            .overlay(RoundedRectangle(cornerRadius: 19).strokeBorder(.primary.opacity(0.13)))
+            .clipShape(.rect(cornerRadius: 22, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.primary.opacity(0.13)))
     }
 }

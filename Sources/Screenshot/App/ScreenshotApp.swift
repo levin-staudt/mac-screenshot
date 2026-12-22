@@ -36,7 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         installMenus()
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = status.button {
-            button.image = NSImage(systemSymbolName: "viewfinder.circle", accessibilityDescription: "Mac Screenshot")
+            button.image = NSImage(systemSymbolName: "viewfinder", accessibilityDescription: "Mac Screenshot")
             button.toolTip = "Mac Screenshot"
             button.target = self
             button.action = #selector(toggleMenu)

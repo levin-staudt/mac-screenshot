@@ -5,15 +5,14 @@ struct EditorView: View {
     let close: () -> Void
     let copy: () -> Void
     let save: () -> Void
-    @Environment(\.colorScheme) var scheme
     @State private var palette = false
 
     var body: some View {
         Surface {
             VStack(spacing: 0) {
                 header
-                Divider()
                 tools
+                    .padding(.bottom, 10)
                 workspace
                 status
             }
@@ -25,10 +24,8 @@ struct EditorView: View {
         HStack(spacing: 9) {
             IconButton(symbol: "xmark", label: "Schließen (Esc)", size: 26, action: close)
                 .background(.primary.opacity(0.07), in: .circle)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Mac Screenshot").font(.system(size: 14, weight: .semibold))
-                Text(document.dimensions).font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary)
-            }
+            PanelTitle(symbol: "pencil.and.outline", tint: .blue, title: "Mac Screenshot",
+                       detail: document.dimensions)
             Spacer()
             if document.busy {
                 ProgressView().controlSize(.small)
@@ -44,12 +41,14 @@ struct EditorView: View {
                     .disabled(!document.canRedo)
             }
             Divider().frame(height: 20).padding(.horizontal, 3)
-            ActionButton(title: "Speichern", symbol: "square.and.arrow.down", action: save)
+            Button("Speichern", systemImage: "square.and.arrow.down", action: save)
+                .controlSize(.large)
                 .help("Als PNG speichern (⌘S)").disabled(document.busy)
-            ActionButton(title: "Kopieren", symbol: "doc.on.doc", primary: true, action: copy)
+            Button("Kopieren", systemImage: "doc.on.doc", action: copy)
+                .buttonStyle(.borderedProminent).controlSize(.large)
                 .help("In die Zwischenablage kopieren (⌘C)").disabled(document.busy)
         }
-        .padding(.horizontal, 16).frame(height: 58)
+        .padding(.horizontal, 18).frame(height: 60)
         .background(WindowDrag())
     }
 
@@ -95,7 +94,8 @@ struct EditorView: View {
                 }
             }.disabled(!document.tool.usesWidth)
         }
-        .frame(maxWidth: .infinity).frame(height: 54)
+        .padding(.horizontal, 14).padding(.vertical, 9)
+        .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 18, style: .continuous))
     }
 
     private var workspace: some View {
@@ -121,22 +121,10 @@ struct EditorView: View {
                 .frame(minWidth: geo.size.width, minHeight: geo.size.height)
             }
             .defaultScrollAnchor(.center)
-            .background {
-                Canvas { ctx, size in
-                    var dots = Path()
-                    for x in stride(from: 9.0, to: size.width, by: 18) {
-                        for y in stride(from: 9.0, to: size.height, by: 18) {
-                            dots.addEllipse(in: CGRect(x: x, y: y, width: 1.4, height: 1.4))
-                        }
-                    }
-                    ctx.fill(dots, with: .color(.primary.opacity(0.105)))
-                }
-                .background(scheme == .dark ? Color(white: 0.09) : Color(red: 0.905,green: 0.913,blue: 0.93))
-            }
+            .background(.quaternary.opacity(0.5))
         }
-        .clipShape(.rect(cornerRadius: 11))
-        .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(.primary.opacity(0.09)))
-        .padding(.horizontal, 10)
+        .clipShape(.rect(cornerRadius: 18, style: .continuous))
+        .padding(.horizontal, 12)
     }
 
     private var status: some View {

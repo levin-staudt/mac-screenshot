@@ -19,6 +19,25 @@ final class AppServices: NSObject {
         }
     }
 
+    private(set) var checking = false
+    private(set) var updateMessage: String?
+
+    func checkForUpdates() {
+        guard !checking else { return }
+        checking = true
+        updateMessage = nil
+        Task {
+            defer { checking = false }
+            do {
+                if try await updates.request().value == nil {
+                    updateMessage = "\(name) ist auf dem neuesten Stand."
+                }
+            } catch {
+                updateMessage = "GitHub konnte nicht geprüft werden. Versuche es später erneut."
+            }
+        }
+    }
+
     func start() {
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(reschedule),
                                                           name: NSWorkspace.didWakeNotification, object: nil)

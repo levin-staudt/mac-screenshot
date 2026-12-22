@@ -11,75 +11,127 @@ struct MenuContent: View {
     let clear: () -> Void
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 7) {
-                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 34, height: 34)
-                Text(services.name).font(.title3.weight(.semibold))
-                Spacer()
-                IconButton(symbol: "gearshape", label: "Einstellungen", action: settings)
-                    .keyboardShortcut(",")
-            }.padding(.horizontal, 12).padding(.vertical, 10)
-            Divider()
-            VStack(spacing: 1) {
-                ForEach(Mode.allCases, id: \.self) { mode in
-                    MenuRow(title: mode.title, symbol: mode.symbol, shortcut: hotKeys.menuLabel(mode)) {
-                        capture(mode)
+        VStack(spacing: 10) {
+            header
+            ControlGroupBox {
+                Button { capture(.area) } label: {
+                    HStack(spacing: 10) {
+                        PanelTitle(symbol: "viewfinder", tint: .orange, title: Mode.area.title,
+                                   detail: "Auswahl aufziehen")
+                        Spacer(minLength: 4)
+                        shortcut(.area)
                     }
                 }
-            }.padding(7)
-            Divider()
-            VStack(spacing: 1) {
+                .buttonStyle(PanelButtonStyle())
+                Divider()
+                captureRow(.window)
+                captureRow(.display)
+            }
+            ControlGroupBox {
                 if let latest {
-                    HStack(spacing: 0) {
-                        MenuRow(title: "Letzte Aufnahme", symbol: "clock.arrow.circlepath", shortcut: "", action: edit)
-                            .help(latest.dimensions)
+                    HStack(spacing: 8) {
+                        Button(action: edit) {
+                            PanelTitle(symbol: "pencil.and.outline", tint: .blue,
+                                       title: "Letzte Aufnahme", detail: latest.dimensions)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(PanelButtonStyle())
+                        .help("Im Editor öffnen")
                         IconButton(symbol: "trash", label: "Letzte Aufnahme verwerfen", size: 28, action: clear)
                     }
+                    Divider()
                 }
-                MenuRow(title: "Bild öffnen …", symbol: "photo", shortcut: "", action: open)
-            }.padding(7)
-            Divider()
-            HStack {
-                if let release = services.updates.available {
-                    Link(destination: release.page(repository: services.repository)) {
-                        Label("Update \(release.version)", systemImage: "arrow.down.circle.fill")
+                Button(action: open) {
+                    HStack {
+                        if latest == nil {
+                            PanelTitle(symbol: "photo", tint: .blue, title: "Bild öffnen …",
+                                       detail: "Im Editor bearbeiten")
+                        } else {
+                            RowLabel(title: "Bild öffnen …", symbol: "photo")
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                            .foregroundStyle(.tertiary)
                     }
-                } else {
-                    Text("Version \(services.updates.current)").font(.caption).foregroundStyle(.secondary)
                 }
-                Spacer()
-                Button("Beenden") { NSApp.terminate(nil) }
-                    .buttonStyle(.plain).foregroundStyle(.secondary).keyboardShortcut("q")
-            }.padding(.horizontal, 17).padding(.vertical, 12)
-        }.frame(width: 328).fixedSize(horizontal: false, vertical: true)
+                .buttonStyle(PanelButtonStyle())
+            }
+        }
+        .padding(12)
+        .frame(width: 354)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            Text(services.name).font(.title3.weight(.semibold))
+            Spacer()
+            if let release = services.updates.available {
+                Button(action: settings) {
+                    Label("Update \(release.version)", systemImage: "arrow.down.circle.fill")
+                        .lineLimit(1)
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.tint)
+                .help("Verfügbare Version anzeigen")
+            }
+            Menu {
+                Button("Einstellungen …", systemImage: "gearshape", action: settings)
+                    .keyboardShortcut(",")
+                Button("Nach Updates suchen …", systemImage: "arrow.triangle.2.circlepath") {
+                    services.checkForUpdates()
+                    settings()
+                }
+                .disabled(services.checking)
+                Divider()
+                Button("Mac Screenshot beenden") { NSApp.terminate(nil) }
+                    .keyboardShortcut("q")
+            } label: {
+                Label("Weitere Optionen", systemImage: "ellipsis.circle")
+                    .labelStyle(.iconOnly)
+                    .font(.system(size: 18))
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Weitere Optionen")
+        }
+        .padding(.leading, 6)
+        .padding(.trailing, 2)
+        .padding(.bottom, 2)
+    }
+
+    private func captureRow(_ mode: Mode) -> some View {
+        Button { capture(mode) } label: {
+            HStack {
+                RowLabel(title: mode.title, symbol: mode.symbol)
+                Spacer(minLength: 4)
+                shortcut(mode)
+            }
+        }
+        .buttonStyle(PanelButtonStyle())
+    }
+
+    private func shortcut(_ mode: Mode) -> some View {
+        Text(hotKeys.menuLabel(mode))
+            .font(.callout.monospacedDigit())
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
     }
 }
 
-private struct MenuRow: View {
-    let title: String
-    let symbol: String
-    let shortcut: String
-    let action: () -> Void
-    @State private var hover = false
+private struct PanelButtonStyle: ButtonStyle {
+    @State private var hovered = false
 
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 11) {
-                Image(systemName: symbol).font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(hover ? .white : Color.accentColor).frame(width: 21)
-                Text(title).font(.system(size: 13, weight: .medium))
-                Spacer()
-                if !shortcut.isEmpty {
-                    Text(shortcut).font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(hover ? .white : .secondary)
-                        .padding(.horizontal, 6).padding(.vertical, 3)
-                        .background(.primary.opacity(0.06), in: .rect(cornerRadius: 5))
-                }
-            }
-            .foregroundStyle(hover ? Color.white : .primary)
-            .padding(.horizontal, 10).frame(height: 37)
-            .background(hover ? Color.accentColor : .clear, in: .rect(cornerRadius: 8))
-            .contentShape(.rect)
-        }.buttonStyle(.plain).onHover { hover = $0 }
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .padding(.horizontal, 7).padding(.vertical, 5)
+            .contentShape(Rectangle())
+            .background(.primary.opacity(configuration.isPressed ? 0.13 : hovered ? 0.07 : 0),
+                        in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .onHover { hovered = $0 }
+            .padding(.horizontal, -7).padding(.vertical, -5)
     }
 }

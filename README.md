@@ -19,12 +19,17 @@
 3. Zum Bearbeiten klicke auf die Vorschau unten rechts. Im Editor kannst du etwa mit **A** einen Pfeil ziehen, mit **T** eine Notiz schreiben oder mit **B** private Angaben schwärzen.
 4. Kopiere das fertige Bild mit **⌘C** oder speichere es mit **⌘S** als PNG.
 
-Über das Suchersymbol in der Menüleiste kannst du auch ein vorhandenes **Bild öffnen …**. Dafür brauchst du keine Berechtigung zur Bildschirmaufnahme.
+Klicke in der Menüleiste auf die **vier Ecken**. Oben wählst du den Aufnahmebereich. Unten kannst du die letzte Aufnahme bearbeiten oder ein vorhandenes **Bild öffnen …**. Zum Öffnen einer Datei brauchst du keine Berechtigung zur Bildschirmaufnahme.
+
+<p align="center">
+  <img src="docs/images/menu-light.png" width="46%" alt="Das helle Menü mit den drei Aufnahmearten und Bild öffnen">
+  <img src="docs/images/menu-dark.png" width="46%" alt="Das dunkle Menü mit der letzten Aufnahme und ihren Pixelmaßen">
+</p>
 
 ## Installation
 
 1. [Mac-Screenshot.zip herunterladen](https://github.com/levin-staudt/mac-screenshot/releases/latest/download/Mac-Screenshot.zip), entpacken und **Mac Screenshot** in den Ordner **Programme** ziehen.
-2. Öffne die App und entscheide, ob sie bei jeder Anmeldung starten soll. Über das **Zahnrad → Allgemein** kannst du deine Wahl jederzeit ändern. Die App hat kein Dock-Symbol.
+2. Öffne die App und entscheide, ob sie bei jeder Anmeldung starten soll. Unter **… → Einstellungen → Allgemein** kannst du deine Wahl jederzeit ändern. Die App hat kein Dock-Symbol.
 3. Bei der ersten Aufnahme fragt macOS nach deiner Erlaubnis. Du findest die Freigabe unter **Systemeinstellungen → Datenschutz & Sicherheit → Bildschirm- & Systemaudioaufnahme**. Starte die App neu, wenn macOS dazu auffordert.
 
 > [!IMPORTANT]
@@ -32,7 +37,7 @@
 
 ## Einstellungen
 
-Öffne das Zahnrad in der Menüleiste oder drücke **⌘,** bei aktiver App.
+Klicke im Menü auf **… → Einstellungen** oder drücke **⌘,** bei aktiver App. Im selben Menü findest du die manuelle Update-Suche und **Mac Screenshot beenden**.
 
 - **Tastenkürzel** lassen sich für Bereich, Fenster und Bildschirm einzeln ändern. Klicke auf ein Kürzel und drücke die gewünschte Kombination mit ⌃, ⌥ oder ⌘. F-Tasten funktionieren auch allein. Esc bricht die Eingabe ab, ⌫ deaktiviert das Kürzel und der Pfeil daneben stellt den Standard wieder her.
 - **Nach der Aufnahme** bleibt die Vorschau standardmäßig acht Sekunden sichtbar. Solange der Zeiger darüber liegt, bleibt sie offen. Du kannst die Dauer ändern oder Aufnahmen direkt im Editor öffnen. Das automatische Kopieren des unbearbeiteten Originals ist anfangs ausgeschaltet.
