@@ -61,28 +61,9 @@ struct MenuContent: View {
                 .foregroundStyle(.tint)
                 .help("Verfügbare Version anzeigen")
             }
-            Menu {
-                Button("Einstellungen …", systemImage: "gearshape", action: settings)
-                    .keyboardShortcut(",")
-                Button("Nach Updates suchen …", systemImage: "arrow.triangle.2.circlepath") {
-                    services.updater.check()
-                    settings()
-                }
-                .disabled(services.updater.busy)
-                Divider()
-                Button("Mac Screenshot beenden") { NSApp.terminate(nil) }
-                    .keyboardShortcut("q")
-            } label: {
-                Label("Weitere Optionen", systemImage: "ellipsis.circle")
-                    .labelStyle(.iconOnly)
-                    .font(.system(size: 18))
-                    .frame(width: 28, height: 28)
-                    .contentShape(Rectangle())
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("Weitere Optionen")
+            OptionsButton(updater: services.updater, settings: settings)
+                .frame(width: 28, height: 28)
+                .help("Weitere Optionen")
         }
         .padding(.leading, 6)
         .padding(.trailing, 2)
@@ -119,5 +100,65 @@ private struct PanelButtonStyle: ButtonStyle {
                         in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .onHover { hovered = $0 }
             .padding(.horizontal, -7).padding(.vertical, -5)
+    }
+}
+
+// SwiftUI's Menu starts tracking on mouse-down. The first activation of the
+// status popover can then cancel tracking. Open the menu on mouse-up instead.
+private struct OptionsButton: NSViewRepresentable {
+    let updater: UpdateStore
+    let settings: () -> Void
+
+    func makeNSView(context: Context) -> NSButton {
+        let button = NSButton()
+        button.title = ""
+        button.image = NSImage(systemSymbolName: "ellipsis.circle", accessibilityDescription: "Weitere Optionen")?
+            .withSymbolConfiguration(.init(pointSize: 18, weight: .regular))
+        button.isBordered = false
+        button.imagePosition = .imageOnly
+        button.target = context.coordinator
+        button.action = #selector(Coordinator.show(_:))
+        button.sendAction(on: .leftMouseUp)
+        button.setAccessibilityRole(.menuButton)
+        button.setAccessibilityLabel("Weitere Optionen")
+        return button
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func updateNSView(_ button: NSButton, context: Context) {
+        context.coordinator.options = self
+    }
+
+    @MainActor final class Coordinator: NSObject {
+        var options: OptionsButton
+        init(_ options: OptionsButton) { self.options = options }
+
+        @objc func show(_ button: NSButton) {
+            let menu = NSMenu()
+            menu.autoenablesItems = false
+
+            let settings = menu.addItem(withTitle: "Einstellungen …", action: #selector(preferences), keyEquivalent: ",")
+            settings.target = self
+            settings.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)
+
+            let updates = menu.addItem(withTitle: "Nach Updates suchen …", action: #selector(check), keyEquivalent: "")
+            updates.image = NSImage(systemSymbolName: "arrow.triangle.2.circlepath", accessibilityDescription: nil)
+            updates.target = self
+            updates.isEnabled = !options.updater.busy
+
+            menu.addItem(.separator())
+            menu.addItem(withTitle: "Mac Screenshot beenden", action: #selector(NSApplication.terminate(_:)),
+                         keyEquivalent: "q").target = NSApp
+
+            let bottom = button.isFlipped ? button.bounds.maxY : button.bounds.minY
+            menu.popUp(positioning: nil, at: NSPoint(x: button.bounds.minX, y: bottom), in: button)
+        }
+
+        @objc func preferences() { options.settings() }
+        @objc func check() {
+            options.updater.check()
+            options.settings()
+        }
     }
 }
