@@ -3,19 +3,46 @@ import UniformTypeIdentifiers
 
 @MainActor
 enum Export {
-    static func run(_ document: Document, save: Bool, pasteboard: NSPasteboard = .general, done: @escaping (Bool) -> Void) {
+    enum Destination: Sendable {
+        case clipboard, saveAs, downloads(URL)
+    }
+
+    // Exclusive creation avoids replacing another capture taken in the same second.
+    nonisolated static func writeDownload(_ data: Data, in folder: URL, date: Date) throws -> URL {
+        let stem = filename(date)
+        var number = 1
+        while true {
+            let suffix = number == 1 ? "" : " (\(number))"
+            let url = folder.appending(component: stem + suffix + ".png")
+            do {
+                try data.write(to: url, options: .withoutOverwriting)
+                return url
+            } catch CocoaError.fileWriteFileExists {
+                number += 1
+            }
+        }
+    }
+
+    nonisolated private static func filename(_ date: Date) -> String {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "yyyy-MM-dd 'um' HH.mm.ss"
+        return "Screenshot \(format.string(from: date))"
+    }
+
+    static func run(_ document: Document, to destination: Destination, pasteboard: NSPasteboard = .general,
+                    done: @escaping (Bool) -> Void) {
         guard !document.busy else { return }
         document.finishTyping?()
         document.busy = true
         document.feedback = nil
+        let date = document.date
         var url: URL?
-        if save {
+        if case .saveAs = destination {
             let panel = NSSavePanel()
             panel.allowedContentTypes = [.png]
             panel.canCreateDirectories = true
-            let format = DateFormatter()
-            format.dateFormat = "yyyy-MM-dd 'um' HH.mm.ss"
-            panel.nameFieldStringValue = "Screenshot \(format.string(from: document.date)).png"
+            panel.nameFieldStringValue = filename(date) + ".png"
             NSApp.activate()
             guard panel.runModal() == .OK, let file = panel.url else {
                 document.busy = false
@@ -33,15 +60,20 @@ enum Export {
                 let data = try await Task.detached(priority: .userInitiated) { [url] in
                     let data = try cached ?? composition.png(image)
                     if let url { try data.write(to: url, options: .atomic) }
+                    if case .downloads(let folder) = destination {
+                        _ = try writeDownload(data, in: folder, date: date)
+                    }
                     return data
                 }.value
                 document.cachePNG(data, revision: revision)
-                if !save {
+                if case .clipboard = destination {
                     pasteboard.clearContents()
                     guard pasteboard.setData(data, forType: .png) else { throw RenderError.failed }
+                    document.feedback = "Kopiert"
+                } else {
+                    document.feedback = "Gespeichert"
                 }
                 document.busy = false
-                document.feedback = save ? "Gespeichert" : "Kopiert"
                 done(true)
                 try? await Task.sleep(for: .seconds(1.6))
                 document.feedback = nil

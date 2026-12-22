@@ -2,10 +2,24 @@ import AppKit
 import Carbon.HIToolbox
 import Observation
 
+enum PreviewAction: UInt32, CaseIterable {
+    case copy = 100, downloads
+
+    var shortcut: Shortcut {
+        switch self {
+        case .copy: Shortcut(code: UInt16(kVK_ANSI_C), modifiers: UInt32(cmdKey), key: "C")
+        case .downloads: Shortcut(code: UInt16(kVK_ANSI_S), modifiers: UInt32(cmdKey), key: "S")
+        }
+    }
+}
+
 @MainActor @Observable
 final class HotKeys {
     typealias Release = () -> Void
     typealias Register = (Mode, Shortcut) -> Release?
+    typealias PreviewRegister = (PreviewAction, Shortcut) -> Release?
+    @ObservationIgnored private var previewReleases = [PreviewAction:Release]()
+    @ObservationIgnored private var previewAction: ((PreviewAction) -> Void)?
     private let defaults: UserDefaults
     private let register: Register
     private let perform: (Mode) -> Void
@@ -47,10 +61,9 @@ final class HotKeys {
             let status = GetEventParameter(event, EventParamName(kEventParamDirectObject),
                                            EventParamType(typeEventHotKeyID), nil,
                                            MemoryLayout<EventHotKeyID>.size, nil, &key)
-            guard status == noErr, key.signature == 0x53484F54,
-                  let mode = Mode(rawValue: Int(key.id)) else { return OSStatus(eventNotHandledErr) }
+            guard status == noErr, key.signature == 0x53484F54 else { return OSStatus(eventNotHandledErr) }
             MainActor.assumeIsolated {
-                Unmanaged<HotKeys>.fromOpaque(context).takeUnretainedValue().pressed(mode)
+                Unmanaged<HotKeys>.fromOpaque(context).takeUnretainedValue().pressed(id: key.id)
             }
             return noErr
         }, 1, &type, Unmanaged.passUnretained(self).toOpaque(), &handler)
@@ -58,16 +71,46 @@ final class HotKeys {
     }
 
     private static func registerKey(_ mode: Mode, _ shortcut: Shortcut) -> Release? {
+        registerKey(id: UInt32(mode.rawValue), shortcut)
+    }
+
+    private static func registerKey(id number: UInt32, _ shortcut: Shortcut) -> Release? {
         var key: EventHotKeyRef?
-        let id = EventHotKeyID(signature: 0x53484F54, id: UInt32(mode.rawValue))
+        let id = EventHotKeyID(signature: 0x53484F54, id: number)
         let status = RegisterEventHotKey(UInt32(shortcut.code), shortcut.modifiers, id,
                                          GetApplicationEventTarget(), OptionBits(kEventHotKeyExclusive), &key)
         guard status == noErr, let key else { return nil }
         return { UnregisterEventHotKey(key) }
     }
 
-    private func pressed(_ mode: Mode) {
-        if let recording {
+    // Scope these global bindings to the non-activating thumbnail. No key monitor
+    // or accessibility permission is needed when another application has focus.
+    func beginPreview(registration: PreviewRegister? = nil, perform: @escaping (PreviewAction) -> Void) {
+        endPreview()
+        previewAction = perform
+        let bind = registration ?? { Self.registerKey(id: $0.rawValue, $1) }
+        for action in PreviewAction.allCases {
+            previewReleases[action] = bind(action, action.shortcut)
+        }
+    }
+
+    func endPreview() {
+        previewAction = nil
+        for release in previewReleases.values { release() }
+        previewReleases.removeAll()
+    }
+
+    func pressed(id: UInt32) {
+        if let action = PreviewAction(rawValue: id) {
+            if previewReleases[action] != nil { previewAction?(action) }
+            return
+        }
+        guard let mode = Mode(rawValue: Int(id)) else { return }
+        if let previewAction, let shortcut = shortcuts[mode],
+           let action = PreviewAction.allCases.first(where: { $0.shortcut.matches(shortcut) }) {
+            // A custom capture shortcut may already own this key.
+            previewAction(action)
+        } else if let recording {
             assign(shortcuts[mode], to: recording)
         } else {
             perform(mode)
@@ -129,6 +172,7 @@ final class HotKeys {
     }
 
     func stop() {
+        endPreview()
         cancel()
         for release in releases.values { release() }
         releases.removeAll()

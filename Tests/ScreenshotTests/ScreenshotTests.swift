@@ -90,7 +90,7 @@ private func pixel(_ image: CGImage, x: Int, y: Int) throws -> [UInt8] {
     mark.extend(to: CGPoint(x: 50,y: 60), constrained: false)
     doc.commit(mark)
     let copied = await withCheckedContinuation { result in
-        Export.run(doc, save: false, pasteboard: board) { result.resume(returning: $0) }
+        Export.run(doc, to: .clipboard, pasteboard: board) { result.resume(returning: $0) }
     }
     #expect(copied)
     let data = try #require(board.data(forType: .png))
@@ -191,4 +191,33 @@ private func pixel(_ image: CGImage, x: Int, y: Int) throws -> [UInt8] {
     let complete = try draw(culling: false)
     let tiled = try draw(culling: true)
     #expect(complete == tiled)
+}
+
+@Test @MainActor func previewPreservesFullResolutionAndNeverOverwrites() async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let board = NSPasteboard.withUniqueName()
+    defer { board.releaseGlobally() }
+    let document = Document(image: try sampleImage(768), scale: 2)
+    func export(_ target: Export.Destination) async -> Bool {
+        await withCheckedContinuation { result in
+            Export.run(document, to: target, pasteboard: board) { result.resume(returning: $0) }
+        }
+    }
+    #expect(await export(.clipboard))
+    let data = try #require(board.data(forType: .png))
+    let source = try #require(CGImageSourceCreateWithData(data as CFData, nil))
+    let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+    #expect(image.width == 768 && image.height == 768)
+    let original = Data("existing".utf8)
+    let first = try Export.writeDownload(original, in: folder, date: document.date)
+    let change = board.changeCount
+    #expect(await export(.downloads(folder)))
+    #expect(board.changeCount == change)
+    let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+    #expect(files.count == 2)
+    #expect(try Data(contentsOf: first) == original)
+    let second = try #require(files.first { $0.lastPathComponent.hasSuffix(" (2).png") })
+    #expect(try Data(contentsOf: second) == data)
 }

@@ -15,8 +15,9 @@
 ## Von der Aufnahme zum fertigen Bild
 
 1. Drücke **⌃⌥1** und ziehe einen Bereich auf. Mit **⌃⌥2** wählst du ein Fenster, mit **⌃⌥3** nimmst du den Bildschirm unter dem Mauszeiger auf.
-2. Klicke auf die Vorschau unten rechts. Im Editor kannst du etwa mit **A** einen Pfeil ziehen, mit **T** eine Notiz schreiben oder mit **B** private Angaben schwärzen.
-3. Kopiere das fertige Bild mit **⌘C** oder speichere es mit **⌘S** als PNG.
+2. Für das ganze Bild drücke bei sichtbarer Vorschau **⌘C** zum Kopieren oder **⌘S** zum Speichern als PNG in **Downloads**. Die Vorschau schließt sich nach erfolgreichem Export.
+3. Zum Bearbeiten klicke auf die Vorschau unten rechts. Im Editor kannst du etwa mit **A** einen Pfeil ziehen, mit **T** eine Notiz schreiben oder mit **B** private Angaben schwärzen.
+4. Kopiere das fertige Bild mit **⌘C** oder speichere es mit **⌘S** als PNG.
 
 Über das Suchersymbol in der Menüleiste kannst du auch ein vorhandenes **Bild öffnen …**. Dafür brauchst du keine Berechtigung zur Bildschirmaufnahme.
 
@@ -36,6 +37,12 @@
 - **Tastenkürzel** lassen sich für Bereich, Fenster und Bildschirm einzeln ändern. Klicke auf ein Kürzel und drücke die gewünschte Kombination mit ⌃, ⌥ oder ⌘. F-Tasten funktionieren auch allein. Esc bricht die Eingabe ab, ⌫ deaktiviert das Kürzel und der Pfeil daneben stellt den Standard wieder her.
 - **Nach der Aufnahme** bleibt die Vorschau standardmäßig acht Sekunden sichtbar. Solange der Zeiger darüber liegt, bleibt sie offen. Du kannst die Dauer ändern oder Aufnahmen direkt im Editor öffnen. Das automatische Kopieren des unbearbeiteten Originals ist anfangs ausgeschaltet.
 - Unter **Updates** ist die automatische Suche voreingestellt. Mac Screenshot prüft alle 24 Stunden, ob auf GitHub eine neue stabile Version verfügbar ist. Du kannst die tägliche Suche ausschalten oder **Nach Updates suchen …** wählen. Über einen Link gelangst du zur neuen Version. Den Download und die Installation startest du selbst.
+
+## Kürzel in der Vorschau
+
+Solange die schwebende Vorschau sichtbar ist, gelten **⌘C** und **⌘S** für die Aufnahme, auch wenn gerade eine andere App aktiv ist. Du musst die Vorschau dafür nicht anklicken. Die Datei enthält die volle Auflösung. Bei gleichem Dateinamen hängt Mac Screenshot eine Nummer an. Wenn macOS nach dem Zugriff auf „Downloads“ fragt, erlaube ihn zum direkten Speichern.
+
+Über das Speichersymbol kannst du einen anderen Zielordner wählen. Im Editor öffnet **⌘S** weiterhin den Speicherdialog. Nach dem Schließen der Vorschau sind die Kürzel wieder frei.
 
 ## Werkzeuge und Tastenkürzel
 

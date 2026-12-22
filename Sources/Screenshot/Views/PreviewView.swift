@@ -32,8 +32,8 @@ struct PreviewView: View {
                     } else if document.feedback != nil {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                     }
-                    IconButton(symbol: "doc.on.doc", label: "Kopieren", size: 32, action: copy)
-                    IconButton(symbol: "square.and.arrow.down", label: "Speichern", size: 32, action: save)
+                    IconButton(symbol: "doc.on.doc", label: "Kopieren (⌘C)", size: 32, action: copy)
+                    IconButton(symbol: "square.and.arrow.down", label: "Speichern unter … (⌘S direkt in Downloads)", size: 32, action: save)
                 }.disabled(document.busy).padding(.horizontal, 2)
             }.padding(9)
         }

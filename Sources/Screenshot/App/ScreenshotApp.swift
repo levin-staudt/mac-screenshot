@@ -27,6 +27,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
     private var preview: NSPanel?
     private var timer: Task<Void,Never>?
     private var hovering = false
+    private var queuedAction: PreviewAction?
+    private var exportingPreview = false
     private var editors = [EditorPanel]()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -87,6 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
     }
 
     @objc private func settings() {
+        dismissPreview()
         popover.close()
         if settingsWindow == nil {
             let view = SettingsView(keys: hotKeys, services: services)
@@ -148,6 +151,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
     }
 
     private func openImage() {
+        dismissPreview()
         popover.close()
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image]
@@ -185,7 +189,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
             preview(document, on: screen)
         }
         if UserDefaults.standard.bool(forKey: "autoCopy") {
-            Export.run(document, save: false) { _ in }
+            let panel = preview
+            Export.run(document, to: .clipboard) { [weak self] success in
+                guard let self, let panel, preview === panel, let action = queuedAction else { return }
+                queuedAction = nil
+                if action == .copy {
+                    if success { dismissPreview() } else { scheduleDismissal() }
+                } else {
+                    exportPreview(document, to: .downloads(.downloadsDirectory))
+                }
+            }
         }
     }
 
@@ -218,8 +231,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         dismissPreview()
         let view = PreviewView(document: document,
             edit: { [weak self] in self?.edit(document, on: screen) },
-            save: { [weak self] in self?.exportPreview(document, save: true) },
-            copy: { [weak self] in self?.exportPreview(document, save: false) },
+            save: { [weak self] in self?.exportPreview(document, to: .saveAs) },
+            copy: { [weak self] in self?.exportPreview(document, to: .clipboard) },
             close: { [weak self] in self?.dismissPreview() },
             hover: { [weak self] value in
                 self?.hovering = value
@@ -240,18 +253,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         panel.contentView = host
         preview = panel
         panel.orderFrontRegardless()
+        bindPreview(document)
         scheduleDismissal()
     }
 
-    private func exportPreview(_ document: Document, save: Bool) {
+    private func bindPreview(_ document: Document) {
+        hotKeys.beginPreview { [weak self] action in
+            guard let self, preview?.isVisible == true, !exportingPreview else { return }
+            if document.busy {
+                // Auto-copy may still be encoding a large capture. Finish it once.
+                queuedAction = queuedAction ?? action
+                timer?.cancel()
+                return
+            }
+            exportPreview(document, to: action == .copy ? .clipboard : .downloads(.downloadsDirectory))
+        }
+    }
+
+    private func exportPreview(_ document: Document, to destination: Export.Destination) {
+        guard let panel = preview, !document.busy, !exportingPreview else { return }
         timer?.cancel()
-        let panel = preview
-        if save { panel?.orderOut(nil) }
-        Export.run(document, save: save) { [weak self] success in
+        exportingPreview = true
+        hotKeys.endPreview()
+        if case .saveAs = destination { panel.orderOut(nil) }
+        Export.run(document, to: destination) { [weak self] success in
             guard let self, panel === preview else { return }
             if success { dismissPreview() }
             else {
-                panel?.orderFrontRegardless()
+                exportingPreview = false
+                panel.orderFrontRegardless()
+                bindPreview(document)
                 scheduleDismissal()
             }
         }
@@ -260,7 +291,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
     private func scheduleDismissal() {
         timer?.cancel()
         let duration = UserDefaults.standard.integer(forKey: "duration")
-        guard !hovering, duration > 0 else { return }
+        guard preview != nil, !exportingPreview, queuedAction == nil, !hovering, duration > 0 else { return }
         timer = Task { [weak self] in
             try? await Task.sleep(for: .seconds(duration))
             if !Task.isCancelled { self?.dismissPreview() }
@@ -269,6 +300,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
 
     private func dismissPreview() {
         timer?.cancel()
+        hotKeys.endPreview()
+        queuedAction = nil
+        exportingPreview = false
         preview?.orderOut(nil)
         preview = nil
         hovering = false

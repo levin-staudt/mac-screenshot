@@ -35,7 +35,7 @@ final class EditorPanel: NSPanel {
     }
 
     private func export(_ save: Bool) {
-        Export.run(document, save: save) { _ in }
+        Export.run(document, to: save ? .saveAs : .clipboard) { _ in }
     }
 
     override func sendEvent(_ event: NSEvent) {

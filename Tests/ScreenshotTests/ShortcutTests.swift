@@ -61,3 +61,42 @@ struct ShortcutTests {
         #expect(try Shortcut.read(input([.option,.control],code: kVK_Space))?.label == "⌃⌥␣")
     }
 }
+
+@MainActor
+@Test func previewBindingsAreTemporary() {
+    var performed: [PreviewAction] = []
+    var released: [PreviewAction] = []
+    let keys = HotKeys(registration: { _, _ in {} }) { _ in Issue.record("Unexpected capture") }
+    let register: HotKeys.PreviewRegister = { action, shortcut in
+        #expect(shortcut.modifiers == UInt32(cmdKey))
+        #expect(shortcut.code == UInt16(action == .copy ? kVK_ANSI_C : kVK_ANSI_S))
+        return { released.append(action) }
+    }
+    keys.pressed(id: PreviewAction.copy.rawValue)
+    keys.beginPreview(registration: register) { performed.append($0) }
+    keys.pressed(id: PreviewAction.copy.rawValue)
+    keys.beginPreview(registration: register) { performed.append($0) }
+    #expect(Set(released) == [.copy, .downloads])
+    keys.pressed(id: PreviewAction.downloads.rawValue)
+    keys.endPreview()
+    keys.pressed(id: PreviewAction.downloads.rawValue)
+    keys.stop()
+    #expect(released.count == 4)
+    #expect(performed == [.copy, .downloads])
+}
+
+@MainActor
+@Test func customCaptureBindingYieldsOnlyWhilePreviewing() throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    var events: [String] = []
+    let keys = HotKeys(defaults: defaults, registration: { _, _ in {} }) { _ in events.append("capture") }
+    keys.assign(PreviewAction.copy.shortcut, to: .area)
+    keys.beginPreview(registration: { _, _ in nil }) { events.append($0.shortcut.label) }
+    keys.pressed(id: UInt32(Mode.area.rawValue))
+    keys.endPreview()
+    keys.pressed(id: UInt32(Mode.area.rawValue))
+    keys.stop()
+    #expect(events == ["⌘C", "capture"])
+}
