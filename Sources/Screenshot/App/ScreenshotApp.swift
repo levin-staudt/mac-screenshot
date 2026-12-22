@@ -33,12 +33,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
     private var editors = [EditorPanel]()
     private var importsInProgress = 0
 
+    // Shared menu bar grid: 16 pt canvas, 14 pt optical width, 1.5 pt round strokes.
+    private static let menuIcon: NSImage = {
+        let image = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { _ in
+            let outline = NSBezierPath()
+            for x: CGFloat in [-1, 1] {
+                for y: CGFloat in [-1, 1] {
+                    let corner = NSPoint(x: 8 + x * 6.25, y: 8 + y * 6.25)
+                    outline.move(to: NSPoint(x: corner.x - x * 3.25, y: corner.y))
+                    outline.appendArc(from: corner, to: NSPoint(x: corner.x, y: 8), radius: 1.75)
+                    outline.line(to: NSPoint(x: corner.x, y: corner.y - y * 3.25))
+                }
+            }
+            outline.lineWidth = 1.5
+            outline.lineCapStyle = .round
+            NSColor.black.setStroke()
+            outline.stroke()
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = "Mac Screenshot"
+        return image
+    }()
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         UserDefaults.standard.register(defaults: ["duration": 8])
         installMenus()
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = status.button {
-            button.image = NSImage(systemSymbolName: "viewfinder", accessibilityDescription: "Mac Screenshot")
+            button.image = Self.menuIcon
             button.toolTip = "Mac Screenshot"
             button.target = self
             button.action = #selector(toggleMenu)
