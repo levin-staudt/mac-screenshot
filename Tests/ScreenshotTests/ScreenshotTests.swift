@@ -221,3 +221,31 @@ private func pixel(_ image: CGImage, x: Int, y: Int) throws -> [UInt8] {
     let second = try #require(files.first { $0.lastPathComponent.hasSuffix(" (2).png") })
     #expect(try Data(contentsOf: second) == data)
 }
+
+@Test @MainActor func selectionStartsWithoutDimmingTheDisplay() throws {
+    _ = NSApplication.shared
+    let image = try sampleImage(400)
+    let frame = CGRect(x: 0, y: 0, width: 400, height: 400)
+    let panel = OverlayPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
+                             backing: .buffered, defer: false)
+    for mode in [Mode.area, .window] {
+        let view = SelectionView(frame: frame, mode: mode, image: image, targets: [frame])
+        panel.contentView = view
+        func pointer(_ x: CGFloat, _ y: CGFloat) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(with: .mouseMoved, location: CGPoint(x: x, y: y),
+                                           modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber,
+                                           context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
+        }
+        view.updatePointer(try pointer(40, 50))
+        let layers = try #require(view.layer?.sublayers)
+        #expect(!layers.contains { !$0.isHidden && $0.backgroundColor != nil && $0.frame.contains(CGPoint(x: 320, y: 320)) })
+        if mode == .area {
+            view.mouseDown(with: try pointer(40, 50))
+            view.mouseDragged(with: try pointer(140, 180))
+            #expect(layers.contains { $0.backgroundColor != nil && $0.frame.contains(CGPoint(x: 320, y: 320)) })
+            #expect(!layers.contains { $0.backgroundColor != nil && $0.frame.contains(CGPoint(x: 80, y: 80)) })
+        } else {
+            #expect(layers.contains { $0.frame == frame && $0.borderWidth > 0 })
+        }
+    }
+}

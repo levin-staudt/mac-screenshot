@@ -68,10 +68,10 @@ final class Capture {
                     finish(Document(image: first.1, scale: target.backingScaleFactor), on: target)
                     return
                 }
-                for (screen,image) in snapshots {
-                    present(mode, image, screen, windows)
-                }
-                (panels.first { $0.screen == target } ?? panels.first)?.makeKeyAndOrderFront(nil)
+                // Prepare the complete first frame on every display before ordering any panel in.
+                panels = snapshots.map { selectionPanel(mode, $0.1, $0.0, windows) }
+                for panel in panels { panel.orderFrontRegardless() }
+                (panels.first { $0.screen == target } ?? panels.first)?.makeKey()
             } catch {
                 finish(nil, on: target)
                 showError(error)
@@ -140,8 +140,12 @@ final class Capture {
         return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
     }
 
-    private func present(_ mode: Mode, _ image: CGImage, _ screen: NSScreen, _ windows: [SCWindow]) {
+    private func selectionPanel(_ mode: Mode, _ image: CGImage, _ screen: NSScreen, _ windows: [SCWindow]) -> OverlayPanel {
         let panel = OverlayPanel(contentRect: screen.frame, styleMask: [.borderless,.nonactivatingPanel], backing: .buffered, defer: false)
+        panel.animationBehavior = .none
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
         panel.level = .screenSaver
         panel.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary]
         panel.acceptsMouseMovedEvents = true
@@ -172,10 +176,10 @@ final class Capture {
             }
         }
         panel.contentView = view
-        panels.append(panel)
-        panel.orderFrontRegardless()
         panel.makeFirstResponder(view)
         view.updatePointer()
+        panel.displayIfNeeded()
+        return panel
     }
 
     // A subimage retains its entire source. Detach small selections so that the

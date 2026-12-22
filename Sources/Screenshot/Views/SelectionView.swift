@@ -40,9 +40,8 @@ final class SelectionView: NSView {
             shade.backgroundColor = CGColor(gray: 0, alpha: 0.38)
             root.addSublayer(shade)
         }
-        outline.borderColor = CGColor(gray: 1, alpha: 1)
-        outline.borderWidth = 1.5
-        if mode == .window { outline.backgroundColor = NSColor.systemBlue.withAlphaComponent(0.18).cgColor }
+        outline.borderColor = mode == .window ? NSColor.systemBlue.cgColor : CGColor(gray: 1, alpha: 1)
+        outline.borderWidth = mode == .window ? 3 : 1.5
         root.addSublayer(outline)
         for cross in [horizontal,vertical] {
             cross.backgroundColor = CGColor(gray: 1, alpha: 0.7)
@@ -89,17 +88,16 @@ final class SelectionView: NSView {
                 .applying(.init(scaleX: scale, y: scale)).integral.applying(.init(scaleX: one, y: one))
         }
         let hole = box?.intersection(bounds) ?? .zero
-        if !hole.isNull && !hole.isEmpty {
+        // Keep the screen at its original brightness until an area is actually drawn.
+        if mode == .area && !hole.isNull && !hole.isEmpty {
             shades[0].frame = CGRect(x: 0,y: 0,width: bounds.width,height: hole.minY)
             shades[1].frame = CGRect(x: 0,y: hole.maxY,width: bounds.width,height: bounds.height-hole.maxY)
             shades[2].frame = CGRect(x: 0,y: hole.minY,width: hole.minX,height: hole.height)
             shades[3].frame = CGRect(x: hole.maxX,y: hole.minY,width: bounds.width-hole.maxX,height: hole.height)
-            outline.frame = box ?? .zero
         } else {
-            shades[0].frame = bounds
-            for shade in shades.dropFirst() { shade.frame = .zero }
-            outline.frame = .zero
+            for shade in shades { shade.frame = .zero }
         }
+        outline.frame = box ?? .zero
         let crosshair = inside && mode == .area && rect == nil
         horizontal.isHidden = !crosshair
         vertical.isHidden = !crosshair
