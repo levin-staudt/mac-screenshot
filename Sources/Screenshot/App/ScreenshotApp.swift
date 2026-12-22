@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
     private var settingsWindow: NSWindow?
     private let capture = Capture()
     private let popover = NSPopover()
+    private var outsideClickMonitor: Any?
     private var status: NSStatusItem!
     private var hotKeys: HotKeys!
     private var latest: Document?
@@ -153,7 +154,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPo
         }
     }
 
+    func popoverDidShow(_ notification: Notification) {
+        // A status item can show its popover while another app stays active.
+        // In that case a click there doesn't cause us to resign active.
+        guard outsideClickMonitor == nil else { return }
+        outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        ) { [weak self] _ in
+            self?.popover.performClose(nil)
+        }
+    }
+
     func popoverDidClose(_ notification: Notification) {
+        if let outsideClickMonitor {
+            NSEvent.removeMonitor(outsideClickMonitor)
+            self.outsideClickMonitor = nil
+        }
         popover.contentViewController = nil
     }
 

@@ -14,18 +14,9 @@ struct MenuContent: View {
         VStack(spacing: 10) {
             header
             ControlGroupBox {
-                Button { capture(.area) } label: {
-                    HStack(spacing: 10) {
-                        PanelTitle(symbol: "viewfinder", tint: .orange, title: Mode.area.title,
-                                   detail: "Auswahl aufziehen")
-                        Spacer(minLength: 4)
-                        shortcut(.area)
-                    }
+                ForEach(Mode.allCases, id: \.self) { mode in
+                    captureRow(mode)
                 }
-                .buttonStyle(PanelButtonStyle())
-                Divider()
-                captureRow(.window)
-                captureRow(.display)
             }
             ControlGroupBox {
                 if let latest {
@@ -43,12 +34,7 @@ struct MenuContent: View {
                 }
                 Button(action: open) {
                     HStack {
-                        if latest == nil {
-                            PanelTitle(symbol: "photo", tint: .blue, title: "Bild öffnen …",
-                                       detail: "Im Editor bearbeiten")
-                        } else {
-                            RowLabel(title: "Bild öffnen …", symbol: "photo")
-                        }
+                        RowLabel(title: "Bild öffnen …", symbol: "photo")
                         Spacer()
                         Image(systemName: "chevron.right").font(.caption.weight(.semibold))
                             .foregroundStyle(.tertiary)
